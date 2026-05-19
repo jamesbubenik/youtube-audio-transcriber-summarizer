@@ -5,6 +5,7 @@ node_modules/
 npm-debug.log*
 log.txt
 log.1.txt
+AGENTS.md
 
 # Local app state
 DATA/*
