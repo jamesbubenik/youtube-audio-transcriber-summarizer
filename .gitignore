@@ -1,0 +1,49 @@
+node_modules/
+.env
+.env.*
+!.env.example
+npm-debug.log*
+log.txt
+log.1.txt
+
+# Local app state
+DATA/*
+!DATA/.gitkeep
+
+MP3/*
+TRANSCRIPTION/*
+SUMMARY/*
+
+!MP3/.gitkeep
+!TRANSCRIPTION/.gitkeep
+!SUMMARY/.gitkeep
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Python/Whisper local environment artifacts
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node/cache/build/test output
+.cache/
+.parcel-cache/
+coverage/
+dist/
+build/
+reports/
+*.log
+
+# Local databases and generated exports
+*.db
+*.sqlite
+*.sqlite3
+*.csv
+*.tsv

@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>YouTube Audio Transcriber Summarizer</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="app-shell">
+      <button id="nav-toggle" class="nav-toggle" type="button" aria-label="Hide navigation" aria-expanded="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M15 18 9 12l6-6"></path>
+        </svg>
+      </button>
+      <button class="fixed-config-button" id="show-config" type="button" title="Configure summarization" aria-label="Configure summarization">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"></path>
+          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 0 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.3a2 2 0 0 1-4 0V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1A2 2 0 0 1 4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H2.7a2 2 0 0 1 0-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7A2 2 0 0 1 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6v-.3a2 2 0 0 1 4 0V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1A2 2 0 0 1 19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.3a2 2 0 0 1 0 4H21a1.7 1.7 0 0 0-1.6 1z"></path>
+        </svg>
+      </button>
+      <aside class="side-rail">
+        <form id="process-form" class="input-panel">
+          <button id="process-button" type="submit">Process Video</button>
+        </form>
+
+        <section class="history-panel" aria-labelledby="history-title">
+          <div class="history-header">
+            <h2 id="history-title">History</h2>
+            <div class="history-actions">
+              <button class="icon-button" id="search-history" type="button" aria-pressed="false" title="Search history" aria-label="Search history">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <circle cx="11" cy="11" r="7"></circle>
+                  <path d="m20 20-3.5-3.5"></path>
+                </svg>
+              </button>
+              <button class="icon-button" id="filter-favorites" type="button" aria-pressed="false" title="Show favorites only" aria-label="Show favorites only">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8-5.3-2.8-5.3 2.8 1-5.8-4.2-4.1 5.9-.9L12 3.5z"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="history-tree" id="history-tree">
+            <p class="empty-state">No processed videos yet.</p>
+          </div>
+        </section>
+      </aside>
+
+      <section class="workspace" id="processor-view" aria-labelledby="page-title">
+        <section class="panel summary-panel" aria-labelledby="summary-title">
+          <div class="tabs-header">
+            <div class="generated-heading">
+              <h2 id="summary-title">No video selected</h2>
+              <p id="summary-channel" class="generated-channel"></p>
+            </div>
+            <div class="tabs-actions">
+              <button id="play-youtube" class="media-button" type="button" title="Play YouTube video" aria-label="Play YouTube video">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M21 12s0-4.5-.6-5.9a3 3 0 0 0-2.1-2.1C16.8 3.5 12 3.5 12 3.5s-4.8 0-6.3.5a3 3 0 0 0-2.1 2.1C3 7.5 3 12 3 12s0 4.5.6 5.9A3 3 0 0 0 5.7 20c1.5.5 6.3.5 6.3.5s4.8 0 6.3-.5a3 3 0 0 0 2.1-2.1c.6-1.4.6-5.9.6-5.9z"></path>
+                  <path d="m10 9 5 3-5 3V9z"></path>
+                </svg>
+              </button>
+              <button id="play-mp3" class="media-button" type="button" title="Play MP3" aria-label="Play MP3">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M9 18V5l12-2v13"></path>
+                  <circle cx="6" cy="18" r="3"></circle>
+                  <circle cx="18" cy="16" r="3"></circle>
+                </svg>
+              </button>
+              <button id="refresh-generated-text" class="refresh-generated-button" type="button" title="Refresh active tab" aria-label="Refresh active tab">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M21 12a9 9 0 0 1-15.4 6.4"></path>
+                  <path d="M3 12A9 9 0 0 1 18.4 5.6"></path>
+                  <path d="M18 2v4h-4"></path>
+                  <path d="M6 22v-4h4"></path>
+                </svg>
+              </button>
+              <div class="tabs" role="tablist" aria-label="Generated text views">
+                <button
+                  id="summary-tab"
+                  class="tab-button active"
+                  type="button"
+                  role="tab"
+                  aria-selected="true"
+                  aria-controls="summary-output"
+                  data-tab="summary"
+                >Summary</button>
+                <button
+                  id="transcription-tab"
+                  class="tab-button"
+                  type="button"
+                  role="tab"
+                  aria-selected="false"
+                  aria-controls="transcription-output"
+                  data-tab="transcription"
+                >Transcription</button>
+              </div>
+              <button id="copy-generated-text" class="copy-button" type="button" title="Copy active text" aria-label="Copy active text">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M9 4h6"></path>
+                  <path d="M9 4a2 2 0 0 0-2 2v1h10V6a2 2 0 0 0-2-2"></path>
+                  <path d="M7 7H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2"></path>
+                  <path d="M8 12h8"></path>
+                  <path d="M8 16h5"></path>
+                </svg>
+              </button>
+              <button id="save-transcription" class="save-transcription-button" type="button" title="Save transcription" aria-label="Save transcription" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+                  <path d="M17 21v-8H7v8"></path>
+                  <path d="M7 3v5h8"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div id="summary-output" class="generated-output" role="tabpanel" aria-labelledby="summary-tab">No summary generated yet.</div>
+          <textarea id="transcription-output" class="transcription-editor" role="tabpanel" aria-labelledby="transcription-tab" spellcheck="true" hidden>No transcription loaded yet.</textarea>
+        </section>
+
+        <section class="error-panel" id="error-panel" hidden>
+          <h2>Error</h2>
+          <p id="error-message"></p>
+        </section>
+      </section>
+
+      <section class="workspace config-view" id="config-view" aria-labelledby="config-title" hidden>
+        <section class="panel config-panel">
+          <div class="config-header">
+            <div>
+              <h2 id="config-title">Summarization Configuration</h2>
+              <p>Change the LM Studio system prompt and required GitHub-style Markdown output structure.</p>
+            </div>
+            <button class="config-close-button" id="show-processor" type="button" title="Close configuration" aria-label="Close configuration">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M18 6 6 18"></path>
+                <path d="m6 6 12 12"></path>
+              </svg>
+            </button>
+          </div>
+
+          <div class="config-grid">
+            <div>
+              <label class="config-label" for="llm-base-url">LLM API URL</label>
+              <input id="llm-base-url" type="url" autocomplete="off" placeholder="http://localhost:1234/v1">
+            </div>
+            <div>
+              <label class="config-label" for="llm-api-key">API Key</label>
+              <input id="llm-api-key" type="password" autocomplete="off" placeholder="Optional">
+            </div>
+          </div>
+
+          <label class="config-label" for="llm-model">Model</label>
+          <div class="model-row">
+            <select id="llm-model"></select>
+            <button class="secondary-button" id="load-models" type="button">Load Models</button>
+          </div>
+
+          <label class="config-label" for="system-prompt">System Prompt</label>
+          <textarea id="system-prompt" spellcheck="true"></textarea>
+
+          <label class="config-label" for="strict-rules">Strict Rules</label>
+          <textarea id="strict-rules" spellcheck="true"></textarea>
+
+          <label class="config-label" for="output-sections">Output Sections JSON</label>
+          <textarea id="output-sections" spellcheck="false"></textarea>
+
+          <div class="config-actions">
+            <button id="save-config" type="button">Save Configuration</button>
+            <button class="secondary-button" id="reset-config" type="button">Reset Defaults</button>
+          </div>
+          <p class="config-status" id="config-status" aria-live="polite"></p>
+        </section>
+      </section>
+
+      <section class="status-overlay" id="status-overlay" aria-label="Workflow Status" hidden>
+        <div class="panel status-panel">
+          <ol class="status-list" id="status-list">
+            <li data-stage="metadata">Fetching metadata</li>
+            <li data-stage="download">Downloading MP3</li>
+            <li data-stage="transcribe">Transcribing</li>
+            <li data-stage="summarize">Summarizing</li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="url-overlay" id="url-overlay" aria-label="YouTube URL" hidden>
+        <form class="panel url-panel" id="url-overlay-form">
+          <label class="url-label" for="youtube-url">YouTube URL</label>
+          <div class="url-row">
+            <input
+              id="youtube-url"
+              name="url"
+              type="url"
+              autocomplete="off"
+              placeholder="https://www.youtube.com/watch?v=..."
+              required
+            >
+            <button id="url-submit-button" type="submit">Process Video</button>
+            <button class="secondary-button" id="url-cancel-button" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="search-overlay" id="search-overlay" aria-label="Search history" hidden>
+        <form class="panel search-panel" id="search-form">
+          <label class="url-label" for="history-search-input">Search History</label>
+          <div class="url-row">
+            <input
+              id="history-search-input"
+              name="search"
+              type="search"
+              autocomplete="off"
+              placeholder="Search titles, channels, summaries, and transcriptions"
+            >
+            <button id="history-search-submit" type="submit">Search</button>
+            <button class="secondary-button" id="history-search-clear" type="button">Clear</button>
+            <button class="secondary-button" id="history-search-cancel" type="button">Cancel</button>
+          </div>
+          <p class="search-status" id="search-status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section class="media-overlay" id="media-overlay" aria-label="Media player" hidden>
+        <div class="panel media-panel">
+          <div class="media-header">
+            <h2 id="media-title">Media</h2>
+            <button class="config-close-button" id="media-close" type="button" title="Close media player" aria-label="Close media player">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M18 6 6 18"></path>
+                <path d="m6 6 12 12"></path>
+              </svg>
+            </button>
+          </div>
+          <div id="media-body" class="media-body"></div>
+          <button class="media-transcript-toggle" id="media-transcript-toggle" type="button" aria-expanded="false">Show Transcription</button>
+          <div id="media-transcript" class="media-transcript" hidden></div>
+        </div>
+      </section>
+    </main>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

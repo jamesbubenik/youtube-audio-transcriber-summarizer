@@ -1,0 +1,28 @@
+{
+  "name": "youtube-audio-transcriber-summarizer",
+  "version": "1.0.0",
+  "description": "Local web app for downloading YouTube audio, transcribing with Whisper CLI, and summarizing through LM Studio.",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test"
+  },
+  "keywords": [
+    "youtube",
+    "whisper",
+    "lm-studio",
+    "transcription",
+    "summary"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "cross-spawn": "^7.0.6",
+    "dompurify": "^3.4.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "marked": "^18.0.3"
+  }
+}
