@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>YouTube Audio Transcriber Summarizer</title>
+    <title>VidSift</title>
     <link rel="stylesheet" href="/styles.css">
   </head>
   <body>
@@ -11,6 +11,16 @@
       <button id="nav-toggle" class="nav-toggle" type="button" aria-label="Hide navigation" aria-expanded="true">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M15 18 9 12l6-6"></path>
+        </svg>
+      </button>
+      <button class="fixed-status-button" id="restore-status" type="button" title="Restore processing status" aria-label="Restore processing status" hidden>
+        <span class="fixed-status-spinner" aria-hidden="true"></span>
+      </button>
+      <button class="fixed-help-button" id="show-help" type="button" title="How to use this app" aria-label="How to use this app">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M9.5 9a2.7 2.7 0 0 1 5.1 1.2c0 1.8-2.6 2.2-2.6 4"></path>
+          <path d="M12 17.5h.01"></path>
         </svg>
       </button>
       <button class="fixed-config-button" id="show-config" type="button" title="Configure summarization" aria-label="Configure summarization">
@@ -21,12 +31,12 @@
       </button>
       <aside class="side-rail">
         <form id="process-form" class="input-panel">
-          <button id="process-button" type="submit">Process Video</button>
+          <button id="process-button" type="submit">Process URL</button>
         </form>
 
         <section class="history-panel" aria-labelledby="history-title">
           <div class="history-header">
-            <h2 id="history-title">History</h2>
+            <h2 id="history-title">Library</h2>
             <div class="history-actions">
               <button class="icon-button" id="search-history" type="button" aria-pressed="false" title="Search history" aria-label="Search history">
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -105,23 +115,13 @@
                   <path d="M8 16h5"></path>
                 </svg>
               </button>
-              <button id="save-transcription" class="save-transcription-button" type="button" title="Save transcription" aria-label="Save transcription" hidden>
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                  <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
-                  <path d="M17 21v-8H7v8"></path>
-                  <path d="M7 3v5h8"></path>
-                </svg>
-              </button>
             </div>
           </div>
           <div id="summary-output" class="generated-output" role="tabpanel" aria-labelledby="summary-tab">No summary generated yet.</div>
           <textarea id="transcription-output" class="transcription-editor" role="tabpanel" aria-labelledby="transcription-tab" spellcheck="true" hidden>No transcription loaded yet.</textarea>
+          <button id="save-transcription" class="save-transcription-button" type="button" title="Save transcription" aria-label="Save transcription" hidden>Save</button>
         </section>
 
-        <section class="error-panel" id="error-panel" hidden>
-          <h2>Error</h2>
-          <p id="error-message"></p>
-        </section>
       </section>
 
       <section class="workspace config-view" id="config-view" aria-labelledby="config-title" hidden>
@@ -129,7 +129,7 @@
           <div class="config-header">
             <div>
               <h2 id="config-title">Summarization Configuration</h2>
-              <p>Change the LM Studio system prompt and required GitHub-style Markdown output structure.</p>
+              <p>Choose an LLM provider and required GitHub-style Markdown output structure.</p>
             </div>
             <button class="config-close-button" id="show-processor" type="button" title="Close configuration" aria-label="Close configuration">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -139,22 +139,87 @@
             </button>
           </div>
 
-          <div class="config-grid">
-            <div>
-              <label class="config-label" for="llm-base-url">LLM API URL</label>
-              <input id="llm-base-url" type="url" autocomplete="off" placeholder="http://localhost:1234/v1">
+          <fieldset class="provider-fieldset">
+            <legend class="config-label">LLM Provider</legend>
+            <div class="provider-options">
+              <label class="provider-option">
+                <input type="radio" name="llm-provider" value="compatible" checked>
+                <span><strong>OpenAI-compatible / Local</strong><small>Use the existing HTTP API integration.</small></span>
+              </label>
+              <label class="provider-option">
+                <input type="radio" name="llm-provider" value="openai">
+                <span><strong>OpenAI Account</strong><small>Use the Codex CLI OAuth session.</small></span>
+              </label>
+              <label class="provider-option">
+                <input type="radio" name="llm-provider" value="anthropic">
+                <span><strong>Anthropic Account</strong><small>Use the Claude CLI OAuth session.</small></span>
+              </label>
             </div>
-            <div>
-              <label class="config-label" for="llm-api-key">API Key</label>
-              <input id="llm-api-key" type="password" autocomplete="off" placeholder="Optional">
+          </fieldset>
+
+          <section class="provider-settings" data-provider-panel="compatible">
+            <div class="config-grid">
+              <div>
+                <label class="config-label" for="llm-base-url">LLM API URL</label>
+                <input id="llm-base-url" type="url" autocomplete="off" placeholder="http://127.0.0.1:1234/v1">
+              </div>
+              <div>
+                <label class="config-label" for="llm-api-key">API Key</label>
+                <input id="llm-api-key" type="password" autocomplete="off" placeholder="Optional">
+              </div>
             </div>
+
+            <label class="config-label" for="llm-model">Model</label>
+            <div class="model-row">
+              <select id="llm-model"></select>
+              <button class="secondary-button" id="load-models" type="button">Load Models</button>
+            </div>
+          </section>
+
+          <section class="provider-settings account-provider-settings" data-provider-panel="openai" hidden>
+            <div class="account-model-grid">
+              <div>
+                <label class="config-label" for="openai-model">OpenAI Model</label>
+                <select id="openai-model" disabled></select>
+              </div>
+              <div>
+                <label class="config-label" for="openai-reasoning-effort">Reasoning Effort</label>
+                <select id="openai-reasoning-effort" disabled></select>
+              </div>
+            </div>
+            <button class="secondary-button load-account-models" type="button" data-load-account-models="openai">Load available models</button>
+            <p class="provider-help">Choices are loaded from the signed-in Codex account and include only supported reasoning levels.</p>
+          </section>
+
+          <section class="provider-settings account-provider-settings" data-provider-panel="anthropic" hidden>
+            <p class="provider-help">Model and effort are derived from your signed-in Claude CLI configuration. Configure them with Claude, then save this provider; VidSift does not override either setting.</p>
+          </section>
+
+          <div class="oauth-card" id="oauth-card" hidden>
+            <div>
+              <strong id="oauth-title">Account connection</strong>
+              <p id="oauth-status">Connection not checked.</p>
+              <small>VidSift uses the CLI's saved OAuth session and never reads or stores its tokens. If needed, run <code id="oauth-login-command"></code> in PowerShell.</small>
+            </div>
+            <button class="secondary-button" id="check-oauth-status" type="button">Check Connection</button>
           </div>
 
-          <label class="config-label" for="llm-model">Model</label>
-          <div class="model-row">
-            <select id="llm-model"></select>
-            <button class="secondary-button" id="load-models" type="button">Load Models</button>
-          </div>
+          <section class="template-manager" aria-labelledby="output-template-heading">
+            <div>
+              <h3 id="output-template-heading">Output Templates</h3>
+              <p>Save and reuse the system prompt, strict rules, and output sections.</p>
+            </div>
+            <div class="template-select-row">
+              <select id="config-output-template" aria-label="Saved output template"></select>
+              <button class="secondary-button" id="load-output-template" type="button">Load Template</button>
+            </div>
+            <div class="template-save-row">
+              <input id="output-template-name" type="text" maxlength="80" autocomplete="off" placeholder="Template name">
+              <button class="secondary-button" id="save-output-template" type="button">Save as New</button>
+              <button class="secondary-button" id="update-output-template" type="button" disabled>Update</button>
+              <button class="danger-button" id="delete-output-template" type="button" disabled>Delete</button>
+            </div>
+          </section>
 
           <label class="config-label" for="system-prompt">System Prompt</label>
           <textarea id="system-prompt" spellcheck="true"></textarea>
@@ -175,29 +240,135 @@
 
       <section class="status-overlay" id="status-overlay" aria-label="Workflow Status" hidden>
         <div class="panel status-panel">
+          <div class="status-header">
+            <h2>Workflow Status</h2>
+            <button class="status-minimize-button" id="minimize-status" type="button" title="Minimize processing status" aria-label="Minimize processing status">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M5 12h14"></path>
+              </svg>
+            </button>
+          </div>
           <ol class="status-list" id="status-list">
             <li data-stage="metadata">Fetching metadata</li>
             <li data-stage="download">Downloading MP3</li>
             <li data-stage="transcribe">Transcribing</li>
             <li data-stage="summarize">Summarizing</li>
           </ol>
+          <div class="status-footer">
+            <p class="status-progress" id="status-progress"></p>
+            <button class="stop-workflow-button" id="stop-workflow" type="button" hidden>Stop After Current Video</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="error-overlay" id="error-panel" aria-label="Error" role="dialog" aria-modal="true" hidden>
+        <div class="panel error-panel">
+          <div class="error-header">
+            <h2>Error</h2>
+            <button class="config-close-button" id="error-close" type="button" title="Close error" aria-label="Close error">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M18 6 6 18"></path>
+                <path d="m6 6 12 12"></path>
+              </svg>
+            </button>
+          </div>
+          <pre id="error-message" class="error-message"></pre>
+        </div>
+      </section>
+
+      <section class="help-overlay" id="help-overlay" aria-label="How to use this app" role="dialog" aria-modal="true" hidden>
+        <div class="panel help-panel">
+          <div class="help-header">
+            <div>
+              <h2>How To Use This App</h2>
+              <p>Download YouTube audio, transcribe it, and create searchable summaries.</p>
+            </div>
+            <button class="config-close-button" id="help-close" type="button" title="Close help" aria-label="Close help">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M18 6 6 18"></path>
+                <path d="m6 6 12 12"></path>
+              </svg>
+            </button>
+          </div>
+
+          <div class="help-content">
+            <section>
+              <h3>Process A URL</h3>
+              <p>Click Process URL, paste a YouTube link, and submit it. Links containing <code>list=</code> are handled as playlist jobs, including watch links that also contain <code>v=</code>. Other links containing <code>v=</code> are handled as individual videos. Links like <code>youtube.com/@ChannelName</code> are handled as channel jobs.</p>
+              <p>You can minimize the workflow status window while processing continues. Use the spinning status control above the question mark button to restore it.</p>
+            </section>
+            <section>
+              <h3>Where Files Go</h3>
+              <p>Generated files are stored in the CHANNELS folder. Single videos go into Individual Videos. Channel and playlist jobs each get their own collection folder.</p>
+            </section>
+            <section>
+              <h3>Review Results</h3>
+              <p>Select an item in the library to view its summary or transcript. You can play the YouTube video, play the downloaded MP3, copy text, edit transcripts, refresh generated text, favorite items, delete results, and search across saved content.</p>
+              <p>In the unfiltered library, drag channel or playlist folders to reorder them and drag videos to reorder items within a folder. Individual Videos stays pinned at the top.</p>
+            </section>
+            <section>
+              <h3>Configure Summaries</h3>
+              <p>Use the gear button to set the LLM API URL, model, prompt, rules, and output sections. Save changes before processing new items or refreshing summaries.</p>
+            </section>
+          </div>
         </div>
       </section>
 
       <section class="url-overlay" id="url-overlay" aria-label="YouTube URL" hidden>
         <form class="panel url-panel" id="url-overlay-form">
-          <label class="url-label" for="youtube-url">YouTube URL</label>
+          <label class="url-label" id="url-dialog-label" for="youtube-url">YouTube URL</label>
           <div class="url-row">
             <input
               id="youtube-url"
               name="url"
               type="url"
               autocomplete="off"
-              placeholder="https://www.youtube.com/watch?v=..."
+              placeholder="YouTube video, playlist, or channel URL"
               required
             >
-            <button id="url-submit-button" type="submit">Process Video</button>
+            <button id="url-submit-button" type="submit">Process URL</button>
             <button class="secondary-button" id="url-cancel-button" type="button">Cancel</button>
+          </div>
+          <label class="transcription-only-option" for="transcription-only">
+            <input id="transcription-only" name="transcriptionOnly" type="checkbox">
+            <span>
+              Transcription only
+              <small id="transcription-only-help">Skip summary generation for this import.</small>
+            </span>
+          </label>
+          <label class="transcription-only-option" id="summary-only-option" for="summary-only" hidden>
+            <input id="summary-only" name="summaryOnly" type="checkbox">
+            <span>
+              Summary only
+              <small>Regenerate every saved summary from its existing transcription.</small>
+            </span>
+          </label>
+          <label class="workflow-template-option" for="workflow-output-template">
+            <span>Output template</span>
+            <select id="workflow-output-template" name="outputTemplateId">
+              <option value="default">Default</option>
+            </select>
+            <small>Used for every summary generated by this workflow.</small>
+          </label>
+        </form>
+      </section>
+
+      <section class="refresh-overlay" id="refresh-overlay" aria-labelledby="refresh-dialog-title" role="dialog" aria-modal="true" hidden>
+        <form class="panel refresh-panel" id="refresh-form">
+          <div>
+            <h2 id="refresh-dialog-title">Regenerate Summary</h2>
+            <p id="refresh-dialog-description">Choose the output template to use for the regenerated summary.</p>
+          </div>
+          <label class="workflow-template-option" for="refresh-output-template">
+            <span>Output template</span>
+            <select id="refresh-output-template" name="outputTemplateId">
+              <option value="default">Default</option>
+            </select>
+            <small>The selected template applies only to this regeneration.</small>
+          </label>
+          <div class="refresh-actions">
+            <button id="refresh-submit-button" type="submit">Regenerate Summary</button>
+            <button class="secondary-button" id="refresh-cancel-button" type="button">Cancel</button>
           </div>
         </form>
       </section>
@@ -211,7 +382,7 @@
               name="search"
               type="search"
               autocomplete="off"
-              placeholder="Search titles, channels, summaries, and transcriptions"
+              placeholder="Search titles, channels, playlists, summaries, and transcriptions"
             >
             <button id="history-search-submit" type="submit">Search</button>
             <button class="secondary-button" id="history-search-clear" type="button">Clear</button>

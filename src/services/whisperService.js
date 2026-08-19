@@ -18,24 +18,24 @@ export function buildWhisperArgs(mp3Path, model, outputDir) {
   ];
 }
 
-export async function transcribeMp3({ mp3Path, baseFilename }, runner = runCommand) {
+export async function transcribeMp3({ mp3Path, baseFilename, outputDir = path.join(config.projectRoot, 'TRANSCRIPTION') }, runner = runCommand) {
   logger.debug('Starting Whisper transcription', {
     mp3Path,
     model: config.whisperModel,
-    outputDir: config.folders.transcription
+    outputDir
   });
 
   await runner(
     'whisper',
-    buildWhisperArgs(mp3Path, config.whisperModel, config.folders.transcription),
+    buildWhisperArgs(mp3Path, config.whisperModel, outputDir),
     { cwd: config.projectRoot }
   );
 
   const whisperOutputPath = path.join(
-    config.folders.transcription,
+    outputDir,
     `${path.basename(mp3Path, path.extname(mp3Path))}.txt`
   );
-  const finalPath = path.join(config.folders.transcription, `${baseFilename}.txt`);
+  const finalPath = path.join(outputDir, `${baseFilename}.txt`);
 
   if (whisperOutputPath !== finalPath) {
     logger.debug('Renaming Whisper transcription output', { from: whisperOutputPath, to: finalPath });

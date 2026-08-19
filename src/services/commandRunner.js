@@ -12,13 +12,20 @@ export function runCommand(command, args, options = {}) {
       cwd: options.cwd
     });
 
+    const childEnv = {
+      ...process.env,
+      PYTHONIOENCODING: process.env.PYTHONIOENCODING || 'utf-8',
+      PYTHONUTF8: process.env.PYTHONUTF8 || '1',
+      ...(options.env || {})
+    };
+
+    for (const variableName of options.unsetEnv || []) {
+      delete childEnv[variableName];
+    }
+
     const child = spawn(command, args, {
       cwd: options.cwd,
-      env: {
-        ...process.env,
-        PYTHONIOENCODING: process.env.PYTHONIOENCODING || 'utf-8',
-        PYTHONUTF8: process.env.PYTHONUTF8 || '1'
-      },
+      env: childEnv,
       shell: false,
       windowsHide: true
     });
@@ -34,6 +41,8 @@ export function runCommand(command, args, options = {}) {
       stderr += chunk.toString();
     });
 
+    child.stdin.end(options.input ?? undefined);
+
     child.on('error', (error) => {
       const commandError = createCommandError(command, error);
       logger.error('Command launch failed', {
@@ -46,32 +55,47 @@ export function runCommand(command, args, options = {}) {
     });
 
     child.on('close', (code) => {
-      if (code === 0) {
+      if (code === 0 || options.allowNonZero) {
         logger.debug('Command completed', {
           command,
           args,
+          code,
           durationMs: Date.now() - startedAt,
-          stdout: summarizeOutput(stdout),
-          stderr: summarizeOutput(stderr)
+          ...logOutput(stdout, stderr, options.logOutput)
         });
-        resolve({ stdout, stderr });
+        resolve({ stdout, stderr, code });
         return;
       }
 
-      const details = stderr.trim() || stdout.trim() || `Exit code ${code}`;
+      const details = options.logOutput === false
+        ? summarizeOutput(stderr.trim()) || `Exit code ${code}`
+        : stderr.trim() || stdout.trim() || `Exit code ${code}`;
       const commandError = new Error(`${command} failed: ${details}`);
       logger.error('Command failed', {
         command,
         args,
         code,
         durationMs: Date.now() - startedAt,
-        stdout: summarizeOutput(stdout),
-        stderr: summarizeOutput(stderr),
+        ...logOutput(stdout, stderr, options.logOutput),
         error: commandError
       });
       reject(commandError);
     });
   });
+}
+
+function logOutput(stdout, stderr, shouldLogOutput = true) {
+  if (shouldLogOutput === false) {
+    return {
+      stdoutCharacters: stdout.length,
+      stderrCharacters: stderr.length
+    };
+  }
+
+  return {
+    stdout: summarizeOutput(stdout),
+    stderr: summarizeOutput(stderr)
+  };
 }
 
 function summarizeOutput(output) {

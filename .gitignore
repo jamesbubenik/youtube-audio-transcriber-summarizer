@@ -1,31 +1,38 @@
+# Dependencies
 node_modules/
+
+# Environment and secrets
 .env
 .env.*
 !.env.example
-npm-debug.log*
-log.txt
-log.1.txt
-AGENTS.md
 
-# Local app state
+# Generated app data
 DATA/*
 !DATA/.gitkeep
 
-MP3/*
-TRANSCRIPTION/*
-SUMMARY/*
+CHANNELS/*
+!CHANNELS/.gitkeep
 
-!MP3/.gitkeep
-!TRANSCRIPTION/.gitkeep
-!SUMMARY/.gitkeep
+# Logs and process state
+*.log
+log.txt
+log.*.txt
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.pid
+*.pid.lock
 
-# OS/editor noise
-.DS_Store
-Thumbs.db
+# Local agent/editor state
+AGENTS.md
+.agents/
+.codex/
 .vscode/
 .idea/
+codex_resume.txt
 
-# Python/Whisper local environment artifacts
+# Python/Whisper environments and caches
 .venv/
 venv/
 env/
@@ -34,17 +41,21 @@ __pycache__/
 .pytest_cache/
 
 # Node/cache/build/test output
+.npm/
 .cache/
 .parcel-cache/
+.eslintcache
 coverage/
 dist/
 build/
 reports/
-*.log
 
-# Local databases and generated exports
+# Local databases
 *.db
 *.sqlite
 *.sqlite3
-*.csv
-*.tsv
+
+# OS noise
+.DS_Store
+Thumbs.db
+Desktop.ini

@@ -12,9 +12,12 @@ import {
 test('normalizeSummaryConfig accepts custom system prompt and output sections', () => {
   const config = normalizeSummaryConfig({
     documentTitle: 'CUSTOM SUMMARY',
-    llmBaseUrl: 'http://localhost:1234/v1/',
+    llmProvider: 'openai',
+    llmBaseUrl: 'http://127.0.0.1:1234/v1/',
     llmApiKey: 'test-key',
     llmModel: 'test-model',
+    openaiModel: 'gpt-5.6-terra',
+    openaiReasoningEffort: 'high',
     systemPrompt: 'Use this custom system prompt.',
     strictRules: ['Use GFM only.'],
     sections: [
@@ -35,13 +38,27 @@ test('normalizeSummaryConfig accepts custom system prompt and output sections', 
   });
 
   assert.equal(config.documentTitle, 'CUSTOM SUMMARY');
-  assert.equal(config.llmBaseUrl, 'http://localhost:1234/v1');
+  assert.equal(config.llmProvider, 'openai');
+  assert.equal(config.llmBaseUrl, 'http://127.0.0.1:1234/v1');
   assert.equal(config.llmApiKey, 'test-key');
   assert.equal(config.llmModel, 'test-model');
+  assert.equal(config.openaiModel, 'gpt-5.6-terra');
+  assert.equal(config.openaiReasoningEffort, 'high');
   assert.equal(config.systemPrompt, 'Use this custom system prompt.');
   assert.deepEqual(config.strictRules, ['Use GFM only.']);
   assert.equal(config.sections[0].heading, 'Custom Overview');
   assert.deepEqual(config.sections[1].columns, ['Item', 'Details']);
+});
+
+test('normalizeSummaryConfig rejects unsupported providers and effort levels', () => {
+  assert.throws(
+    () => normalizeSummaryConfig({ llmProvider: 'unknown' }),
+    /LLM provider must be/
+  );
+  assert.throws(
+    () => normalizeSummaryConfig({ openaiReasoningEffort: 'extreme' }),
+    /OpenAI reasoning effort must be/
+  );
 });
 
 test('buildSummaryPrompt uses configured output structure', () => {

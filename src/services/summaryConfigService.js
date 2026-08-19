@@ -3,9 +3,12 @@ import { config } from '../config.js';
 
 export const DEFAULT_SUMMARY_CONFIG = Object.freeze({
   documentTitle: '',
-  llmBaseUrl: config.lmStudioBaseUrl,
-  llmApiKey: process.env.LM_STUDIO_API_KEY || '',
-  llmModel: config.lmStudioModel,
+  llmProvider: 'compatible',
+  llmBaseUrl: config.llmBaseUrl,
+  llmApiKey: process.env.LLM_API_KEY || '',
+  llmModel: config.llmModel,
+  openaiModel: 'gpt-5.6-luna',
+  openaiReasoningEffort: 'medium',
   systemPrompt: 'You are a Technical Analyst and Research Assistant specializing in video content summarization. Transform raw YouTube transcript text into professional, structured GitHub Flavored Markdown summaries that serve as standalone reference documents for technical analysis, documentation, and research. Be analytical, direct, technically literate, neutral, and useful for future reference.',
   strictRules: [
     'Output valid GitHub Flavored Markdown only.',
@@ -21,6 +24,7 @@ export const DEFAULT_SUMMARY_CONFIG = Object.freeze({
     'Infer timestamps only from transcript flow when explicit timestamps are unavailable; if they cannot be reliably inferred, say so.',
     'Preserve the speaker intent without exaggeration and do not treat promotional claims as proven facts.',
     'Use short paragraphs of one to three sentences, substantive bullets, readable tables only when helpful, and fenced bash code blocks for commands when commands are present.',
+    'For ordered lists, use consecutive full decimal markers (for example, 9., 10., 11.); never roll over to a single digit after 9.',
     'Target length by video size: short videos under 10 minutes should be 500-900 words, medium videos 10-30 minutes should be 900-1,500 words, and long technical videos over 30 minutes should be 1,500-2,500 words. Do not pad content to meet word count.',
     'The application saves the generated Markdown content in a .txt file; do not mention or use a .md filename in the summary content.',
     'Deviations from this format are unacceptable.'
@@ -105,9 +109,16 @@ export function normalizeSummaryConfig(rawConfig = {}) {
   const documentTitle = Object.hasOwn(rawConfig, 'documentTitle')
     ? String(rawConfig.documentTitle || '').trim()
     : DEFAULT_SUMMARY_CONFIG.documentTitle;
+  const llmProvider = normalizeProvider(rawConfig.llmProvider);
   const llmBaseUrl = normalizeBaseUrl(rawConfig.llmBaseUrl || DEFAULT_SUMMARY_CONFIG.llmBaseUrl);
   const llmApiKey = String(rawConfig.llmApiKey || '').trim();
   const llmModel = String(rawConfig.llmModel || DEFAULT_SUMMARY_CONFIG.llmModel).trim();
+  const openaiModel = String(rawConfig.openaiModel || DEFAULT_SUMMARY_CONFIG.openaiModel).trim();
+  const openaiReasoningEffort = normalizeEffort(
+    rawConfig.openaiReasoningEffort,
+    DEFAULT_SUMMARY_CONFIG.openaiReasoningEffort,
+    'OpenAI reasoning effort'
+  );
   const strictRules = normalizeStrictRules(rawConfig.strictRules);
   const sections = normalizeSections(rawConfig.sections);
 
@@ -116,7 +127,11 @@ export function normalizeSummaryConfig(rawConfig = {}) {
   }
 
   if (!llmModel) {
-    throw new Error('LLM model cannot be empty.');
+    throw new Error('OpenAI-compatible model cannot be empty.');
+  }
+
+  if (!openaiModel) {
+    throw new Error('OpenAI model cannot be empty.');
   }
 
   if (sections.length === 0) {
@@ -125,13 +140,36 @@ export function normalizeSummaryConfig(rawConfig = {}) {
 
   return {
     documentTitle,
+    llmProvider,
     llmBaseUrl,
     llmApiKey,
     llmModel,
+    openaiModel,
+    openaiReasoningEffort,
     systemPrompt,
     strictRules,
     sections
   };
+}
+
+function normalizeProvider(value) {
+  const provider = String(value || DEFAULT_SUMMARY_CONFIG.llmProvider).trim().toLowerCase();
+
+  if (!['compatible', 'openai', 'anthropic'].includes(provider)) {
+    throw new Error('LLM provider must be OpenAI-compatible, OpenAI account, or Anthropic account.');
+  }
+
+  return provider;
+}
+
+function normalizeEffort(value, fallback, label) {
+  const effort = String(value || fallback).trim().toLowerCase();
+
+  if (!['low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) {
+    throw new Error(`${label} must be low, medium, high, xhigh, or max.`);
+  }
+
+  return effort;
 }
 
 function normalizeBaseUrl(rawBaseUrl) {

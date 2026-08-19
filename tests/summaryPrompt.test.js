@@ -1,11 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildLlmDispatcherOptions,
   buildSummaryPrompt,
   enforceSummaryFormat,
   normalizeSummaryMarkdown,
+  normalizeOrderedListNumbers,
   repairCollapsedMarkdownLists
 } from '../src/services/summaryService.js';
+
+test('LLM dispatcher disables response timeouts by default and supports an explicit limit', () => {
+  assert.deepEqual(buildLlmDispatcherOptions(), {
+    headersTimeout: 0,
+    bodyTimeout: 0
+  });
+  assert.deepEqual(buildLlmDispatcherOptions(900_000), {
+    headersTimeout: 900_000,
+    bodyTimeout: 900_000
+  });
+});
 
 test('buildSummaryPrompt asks for markdown output while preserving content sections', () => {
   const prompt = buildSummaryPrompt('example transcript');
@@ -76,6 +89,21 @@ test('repairCollapsedMarkdownLists splits collapsed bullets and numbered lists',
   assert.equal(
     repairCollapsedMarkdownLists('1. First point 2. Second point 3. Third point'),
     '1. First point\n2. Second point\n3. Third point'
+  );
+});
+
+test('normalizeOrderedListNumbers corrects single-digit rollover after item nine', () => {
+  const list = [
+    '1. One', '2. Two', '3. Three', '4. Four', '5. Five',
+    '6. Six', '7. Seven', '8. Eight', '9. Nine', '0. Ten', '1. Eleven'
+  ].join('\n');
+
+  assert.equal(
+    normalizeOrderedListNumbers(list),
+    [
+      '1. One', '2. Two', '3. Three', '4. Four', '5. Five',
+      '6. Six', '7. Seven', '8. Eight', '9. Nine', '10. Ten', '11. Eleven'
+    ].join('\n')
   );
 });
 

@@ -1,8 +1,21 @@
 import path from 'node:path';
+import { Agent } from 'undici';
 import { config } from '../config.js';
 import { writeTextFile } from './fileService.js';
 import { getSummaryConfig, DEFAULT_SUMMARY_CONFIG } from './summaryConfigService.js';
+import { summarizeWithAccountProvider } from './oauthLlmService.js';
 import { logger } from '../utils/logger.js';
+
+// Node's built-in fetch uses a 300-second Undici response-header timeout.
+// Local models can legitimately take longer before returning a non-streaming response.
+const llmDispatcher = new Agent(buildLlmDispatcherOptions());
+
+export function buildLlmDispatcherOptions(timeoutMs = config.llmTimeoutMs) {
+  return {
+    headersTimeout: timeoutMs,
+    bodyTimeout: timeoutMs
+  };
+}
 
 export function buildSummaryPrompt(transcript, summaryConfig = DEFAULT_SUMMARY_CONFIG) {
   const rules = summaryConfig.strictRules.map((rule) => `- ${rule}`).join('\n');
@@ -28,8 +41,16 @@ Transcript:
 ${transcript}`;
 }
 
-export async function summarizeTranscript({ transcript, baseFilename }, fetchImpl = fetch) {
-  const summaryConfig = await getSummaryConfig();
+export async function summarizeTranscript({
+  transcript,
+  baseFilename,
+  outputDir = path.join(config.projectRoot, 'SUMMARY'),
+  outputTemplate = null
+}, fetchImpl = fetch) {
+  const savedConfig = await getSummaryConfig();
+  const summaryConfig = outputTemplate
+    ? { ...savedConfig, ...outputTemplate }
+    : savedConfig;
   const endpoint = `${summaryConfig.llmBaseUrl.replace(/\/+$/, '')}/chat/completions`;
   const headers = {
     'Content-Type': 'application/json'
@@ -39,15 +60,46 @@ export async function summarizeTranscript({ transcript, baseFilename }, fetchImp
     headers.Authorization = `Bearer ${summaryConfig.llmApiKey}`;
   }
 
-  logger.debug('Sending transcript to LM Studio', {
+  const userPrompt = buildSummaryPrompt(transcript, summaryConfig);
+  const rawSummary = summaryConfig.llmProvider === 'compatible'
+    ? await requestCompatibleSummary({ endpoint, headers, summaryConfig, userPrompt }, fetchImpl)
+    : await summarizeWithAccountProvider({
+      provider: summaryConfig.llmProvider,
+      systemPrompt: summaryConfig.systemPrompt,
+      userPrompt,
+      model: summaryConfig.llmProvider === 'openai'
+        ? summaryConfig.openaiModel
+        : undefined,
+      effort: summaryConfig.llmProvider === 'openai'
+        ? summaryConfig.openaiReasoningEffort
+        : undefined
+    });
+  const summary = enforceSummaryFormat(rawSummary, summaryConfig);
+
+  if (!summary) {
+    throw new Error('LLM returned an empty summary.');
+  }
+
+  const summaryPath = path.join(outputDir, `${baseFilename}-summary.txt`);
+  await writeTextFile(summaryPath, summary);
+  logger.debug('Summary written to file', {
+    summaryPath,
+    summaryCharacters: summary.length
+  });
+  return { summary, summaryPath };
+}
+
+async function requestCompatibleSummary({ endpoint, headers, summaryConfig, userPrompt }, fetchImpl) {
+  logger.debug('Sending transcript to LLM API', {
     endpoint,
     model: summaryConfig.llmModel,
-    transcriptCharacters: transcript.length
+    transcriptCharacters: userPrompt.length
   });
 
   const response = await fetchImpl(endpoint, {
     method: 'POST',
     headers,
+    dispatcher: llmDispatcher,
     body: JSON.stringify({
       model: summaryConfig.llmModel,
       messages: [
@@ -57,7 +109,7 @@ export async function summarizeTranscript({ transcript, baseFilename }, fetchImp
         },
         {
           role: 'user',
-          content: buildSummaryPrompt(transcript, summaryConfig)
+          content: userPrompt
         }
       ],
       temperature: 0.3
@@ -66,23 +118,11 @@ export async function summarizeTranscript({ transcript, baseFilename }, fetchImp
 
   if (!response.ok) {
     const body = await response.text().catch(() => '');
-    throw new Error(`LM Studio request failed with HTTP ${response.status}. ${body}`.trim());
+    throw new Error(`LLM request failed with HTTP ${response.status}. ${body}`.trim());
   }
 
   const data = await response.json();
-  const summary = enforceSummaryFormat(data?.choices?.[0]?.message?.content, summaryConfig);
-
-  if (!summary) {
-    throw new Error('LM Studio returned an empty summary.');
-  }
-
-  const summaryPath = path.join(config.folders.summary, `${baseFilename}-summary.txt`);
-  await writeTextFile(summaryPath, summary);
-  logger.debug('Summary written to file', {
-    summaryPath,
-    summaryCharacters: summary.length
-  });
-  return { summary, summaryPath };
+  return data?.choices?.[0]?.message?.content;
 }
 
 export function normalizeSummaryMarkdown(content) {
@@ -188,7 +228,7 @@ export function repairCollapsedMarkdownLists(markdown) {
 }
 
 function repairListLines(markdown) {
-  return markdown
+  const repaired = markdown
     .split('\n')
     .map((line) => {
       if (isTableLine(line)) {
@@ -199,6 +239,55 @@ function repairListLines(markdown) {
     })
     .join('\n')
     .replace(/\n{3,}/g, '\n\n');
+
+  return normalizeOrderedListNumbers(repaired);
+}
+
+// Some models occasionally emit one-digit rollover markers after item 9
+// (for example, "9.", "0.", "1."). Normalize each contiguous ordered list
+// before Markdown rendering so the stored text and displayed browser markers agree.
+export function normalizeOrderedListNumbers(markdown) {
+  const nextByIndent = new Map();
+  let followsBlankLine = false;
+
+  return String(markdown || '')
+    .split('\n')
+    .map((line) => {
+      const match = line.match(/^(\s*)(\d+)([.)])(\s+)(\S.*)$/);
+
+      if (match) {
+        const [, indent, rawNumber, delimiter, spacing, content] = match;
+        const indentWidth = indent.replace(/\t/g, '    ').length;
+
+        for (const key of nextByIndent.keys()) {
+          if (key > indentWidth) {
+            nextByIndent.delete(key);
+          }
+        }
+
+        // A new top-level list conventionally starts at 1 after a blank line.
+        // Without that boundary, retain the sequence even when a model emits 0/1
+        // after 9 as a one-digit rollover.
+        if (followsBlankLine && indentWidth === 0 && Number(rawNumber) === 1) {
+          nextByIndent.clear();
+        }
+
+        const number = nextByIndent.get(indentWidth) ?? Number(rawNumber);
+        nextByIndent.set(indentWidth, number + 1);
+        followsBlankLine = false;
+        return `${indent}${number}${delimiter}${spacing}${content}`;
+      }
+
+      if (!line.trim()) {
+        followsBlankLine = true;
+      } else if (/^\s*#{1,6}\s/.test(line) || /^\S/.test(line)) {
+        nextByIndent.clear();
+        followsBlankLine = false;
+      }
+
+      return line;
+    })
+    .join('\n');
 }
 
 function repairCollapsedListLine(line) {

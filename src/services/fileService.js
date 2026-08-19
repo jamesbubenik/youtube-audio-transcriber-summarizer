@@ -4,12 +4,38 @@ import { config } from '../config.js';
 
 export async function ensureOutputFolders() {
   await Promise.all([
-    fs.mkdir(config.folders.mp3, { recursive: true }),
-    fs.mkdir(config.folders.transcription, { recursive: true }),
-    fs.mkdir(config.folders.summary, { recursive: true }),
+    fs.mkdir(config.folders.channels, { recursive: true }),
+    ensureChannelFolders(individualVideosFolderName()),
     fs.mkdir(path.dirname(config.historyFilePath), { recursive: true }),
-    fs.mkdir(path.dirname(config.summaryConfigFilePath), { recursive: true })
+    fs.mkdir(path.dirname(config.summaryConfigFilePath), { recursive: true }),
+    fs.mkdir(path.dirname(config.outputTemplatesFilePath), { recursive: true })
   ]);
+}
+
+export function individualVideosFolderName() {
+  return 'Individual Videos';
+}
+
+export async function ensureIndividualVideoFolders() {
+  return ensureChannelFolders(individualVideosFolderName());
+}
+
+export async function ensureChannelFolders(channelFolderName) {
+  const channelRoot = path.join(config.folders.channels, channelFolderName);
+  const folders = {
+    root: channelRoot,
+    mp3: path.join(channelRoot, 'MP3'),
+    transcription: path.join(channelRoot, 'TRANSCRIPTION'),
+    summary: path.join(channelRoot, 'SUMMARY')
+  };
+
+  await Promise.all([
+    fs.mkdir(folders.mp3, { recursive: true }),
+    fs.mkdir(folders.transcription, { recursive: true }),
+    fs.mkdir(folders.summary, { recursive: true })
+  ]);
+
+  return folders;
 }
 
 export async function writeTextFile(filePath, content) {

@@ -1,88 +1,119 @@
-# YouTube Audio Transcriber Summarizer
+# VidSift
 
-A local-first Node.js dashboard that turns a YouTube URL into an MP3, a Whisper transcript, and a structured LM Studio summary.
+VidSift is a private, workstation-focused Node.js application that turns YouTube videos, channels, and playlists into downloaded MP3 audio, Whisper transcripts, and structured summaries from an OpenAI API-compatible LLM.
 
-This project demonstrates a practical automation workflow rather than a hosted SaaS product. It is designed to run on a developer workstation, bind to `127.0.0.1` by default, and keep generated files inside the project directory.
+It runs as a local Express server, binds to `127.0.0.1` by default, and stores generated files inside the project. It is intended as a personal utility rather than a public web service.
 
-## Why This Exists
+![VidSift processing a YouTube channel](screenshots/channel_workflow.png)
 
-Long technical videos are useful, but reviewing them later is slow. This app automates the repeatable work:
+## What It Supports
 
-1. Download audio from a YouTube URL.
-2. Transcribe the audio locally with Whisper.
-3. Summarize the transcript with a locally running LLM through LM Studio.
-4. Preserve the MP3, transcript, summary, source URL, channel name, favorites, and searchable history.
+- Individual YouTube videos
+- Full YouTube channels
+- YouTube playlists, including watch URLs that contain both `v=` and `list=`
+- MP3 extraction through `yt-dlp`
+- Local transcription through the installed Whisper CLI
+- Structured GitHub Flavored Markdown summaries through an OpenAI API-compatible chat-completions service
+- Optional account-backed summaries through the installed Codex or Claude CLI and their saved OAuth sessions
+- Persistent history, favorites, editable transcripts, search, media playback, collection refresh, and file cleanup
 
-The business problem is knowledge capture: converting unstructured video content into searchable, reusable notes without sending transcripts to a hosted AI API.
+VidSift classifies any valid YouTube URL containing a non-empty `list=` parameter as a playlist. Channel and playlist jobs discover and process every video in the collection. Playlist videos show their source channel below the video title in the Library.
 
-## Skills Demonstrated
+## Application Workflow
 
-- Node.js and Express API design
-- Safe subprocess execution with argument arrays instead of raw shell strings
-- Local CLI integration with `yt-dlp` and Whisper
-- OpenAI-compatible API integration with LM Studio
-- Local file lifecycle management and filename sanitization
-- Browser UI state management with plain JavaScript
-- GitHub Flavored Markdown rendering with sanitization
-- Search, favorites, editable transcripts, and local history
-- Configuration persistence for prompts, output structure, LLM URL, API key, and model
-- Focused automated tests for utilities, command construction, prompt formatting, and workflow errors
+1. Click **Process URL** and submit a supported YouTube URL. Pasting a YouTube URL into the application also opens and fills the URL prompt.
+2. VidSift reads video or collection metadata with `yt-dlp`.
+3. For a channel or playlist, it creates a collection folder and identifies all videos in the collection.
+4. It downloads each video's audio as MP3.
+5. It transcribes the MP3 with Whisper.
+6. Unless **Transcription only** was selected, it sends the transcript to the
+   selected OpenAI-compatible, OpenAI account, or Anthropic account provider.
+7. It saves the MP3, transcript, optional summary, metadata, and workflow state.
 
-## Demo Screenshots
+Collection jobs skip videos already marked `COMPLETE`. Videos marked `ERROR`, `PENDING`, or interrupted while `IN_PROGRESS` are eligible for retry when the collection is refreshed.
 
-### Summary Page
+## Processing Status And Failure Handling
 
-The main view shows history on the left and the generated markdown summary on the right.
+The workflow window reports metadata, download, transcription, summarization, and completion status, including elapsed time and per-collection progress.
 
-![Summary page](screenshots/main_page_1.png)
+- The workflow window can be minimized while processing continues.
+- Reloading or reopening the browser reconnects to a workflow that is still
+  running on the server and restores its status, progress, and stop controls.
+- A restore control appears in the lower-left above the help button. It displays a spinner while work is active.
+- Channel and playlist jobs can be stopped after the current video finishes.
+- Only one channel or playlist job runs at a time, so each video's MP3 download
+  and Whisper transcription finish before the next video begins.
+- A failure for one collection video does not stop the rest of the collection.
+- Members-only videos are detected from yt-dlp availability metadata, skipped,
+  and excluded from later refresh retries. Public videos continue processing.
+- Failed videos remain marked `ERROR`, retain a readable failure reason, and can be retried by refreshing the collection.
+- Transient `yt-dlp` transport failures such as HTTP 403/429, timeouts, DNS failures, and selected server errors are retried automatically. The complete extraction is rerun so `yt-dlp` obtains a fresh media URL.
 
-### Transcription Page
+## Library
 
-The transcription tab provides an editable transcript with save support.
+The left Library pane groups saved items into folders:
 
-![Transcription page](screenshots/main_page_2.png)
+- **Individual Videos** is always locked at the top.
+- Channels and playlists have distinct folder icons and their own backend output folders.
+- Folders can be expanded or collapsed.
+- Channel and playlist folders can be refreshed, pinned, or deleted.
+- Videos can be favorited or deleted.
 
-### Favorites
+### Ordering And Pinning
 
-History items can be favorited and filtered from the history toolbar.
+- Drag channel and playlist folders to rearrange them.
+- Drag videos to rearrange items within the same folder.
+- **Individual Videos** cannot be moved.
+- Pinned folders are locked directly below Individual Videos. Multiple pinned folders retain their pin order until unpinned.
+- Starred videos are locked at the top of their folder until unstarred.
+- Drag-and-drop ordering, pinned folders, and collapsed folders persist in browser storage.
+- Reordering is disabled while a search or favorites-only filter is active so filtered views cannot produce ambiguous ordering.
 
-![Favorites functionality](screenshots/favorites.png)
+Favorites themselves are stored in application history, not only in browser storage.
 
-### Search
+### Search And Favorites
 
-Search opens as a focused overlay and matches against title, channel, summary, and transcription content.
+- Search matches video title, collection/channel name, source URL, summary text, and transcript text.
+- The star toolbar button filters the Library to favorites.
+- Starred videos remain at the top of each folder in the normal Library view.
 
-![Search dialog](screenshots/search.png)
+## Reviewing Results
 
-Search results are shown directly in the history panel.
+Select a Library item to open its generated content.
 
-![Search results](screenshots/search_results.png)
+- **Summary** renders sanitized GitHub Flavored Markdown.
+- **Transcription** provides an editable text area.
+- **Copy** copies the active tab's content.
+- **Refresh** regenerates the summary or reruns transcription, depending on the active tab. Choose an output template in the regeneration dialog; refreshing a transcript also regenerates its summary with that template.
+- **Save** appears only on the Transcription tab and saves transcript edits. It is located at the bottom-right of the main panel.
+- The YouTube player opens the original video in an overlay.
+- The MP3 player plays the downloaded audio and can show the transcript for read-along.
 
-### Video Processing Workflow
+## Summary Configuration
 
-Processing begins from a centered URL prompt.
+The configuration screen supports:
 
-![Process video input](screenshots/process_video_1.png)
+- OpenAI API-compatible base URL
+- Optional API key
+- Model discovery and model selection
+- Provider selection between OpenAI-compatible/local HTTP, OpenAI account OAuth through Codex, and Anthropic account OAuth through Claude
+- OpenAI account model and reasoning controls, with Anthropic settings derived from Claude CLI
+- System prompt editing
+- Strict output rules
+- JSON-defined output sections
+- Named output templates that save the system prompt, strict rules, and output sections together
+- Resetting the configuration to application defaults
 
-The workflow overlay tracks metadata, MP3 download, transcription, and summarization progress.
+Configuration is stored in `DATA/summary-config.json`. The API key is stored there when supplied, so protect that local file appropriately.
+Saved output templates are stored separately in `DATA/output-templates.json`. Choose a template in the processing dialog before starting a new import or collection refresh. **Default** is a permanent, read-only built-in template that always matches the output prompt, rules, and sections restored by **Reset Defaults**. Saving the main summary configuration does not change this template. User-created templates can be created, updated, and deleted independently.
 
-![Process video workflow](screenshots/process_video_2.png)
+The configured service must expose:
 
-### Built-In Media Playback
+```text
+POST /chat/completions
+```
 
-The app can play the original YouTube video in an overlay.
-
-![YouTube playback](screenshots/video_play.png)
-
-The downloaded MP3 can also be played in the same interface, with optional transcript read-along.
-
-![MP3 playback](screenshots/mp3_play.png)
-
-### Configuration
-
-The configuration screen supports LLM URL/API key/model selection, prompt editing, strict rules, and JSON output sections.
-
-![Configuration screen](screenshots/config.png)
+Model discovery uses the provider's OpenAI-compatible models endpoint.
 
 ## Architecture
 
@@ -93,95 +124,103 @@ Browser UI
   v
 Express backend
   |
-  +-- youtubeService     -> yt-dlp metadata and MP3 download
-  +-- whisperService     -> local Whisper CLI transcription
-  +-- summaryService     -> LM Studio chat completions
-  +-- historyService     -> DATA/history.json and file links
-  +-- summaryConfig      -> DATA/summary-config.json
-  +-- fileService        -> output folders and cleanup
+  +-- youtubeService       -> collection discovery and MP3 extraction with yt-dlp
+  +-- whisperService       -> Whisper CLI transcription
+  +-- summaryService       -> provider routing and summary formatting
+  +-- oauthLlmService      -> Codex/Claude CLI OAuth summarization
+  +-- historyService       -> persistent history and generated-file metadata
+  +-- summaryConfigService -> LLM and summary-format configuration
+  +-- fileService          -> output folders and cleanup
 ```
 
-The backend starts a processing job and the frontend polls `/api/jobs/:id` for status. Generated files are written to project-local folders and are served back through guarded file routes.
+Processing starts as a background job. The browser polls `/api/jobs/:id` for status and can request a graceful stop for collection jobs.
 
 ## Repository Structure
 
 ```text
 .
-├── public/                 # Dark-mode browser UI
-├── src/
-│   ├── routes/             # Express API routes
-│   ├── services/           # yt-dlp, Whisper, LM Studio, history, files
-│   ├── utils/              # timestamp, filename, logging, URL validation
-│   ├── config.js
-│   └── server.js
-├── tests/                  # Node test runner tests
-├── screenshots/            # README screenshots
-├── MP3/                    # Generated audio files, ignored except .gitkeep
-├── TRANSCRIPTION/          # Generated transcripts, ignored except .gitkeep
-├── SUMMARY/                # Generated summaries, ignored except .gitkeep
-├── DATA/                   # Local history/config JSON, ignored
-├── .env.example
-├── .gitignore
-├── AGENTS.md
-├── start-server.ps1
-└── stop-server.ps1
+|-- public/                 # Dark-mode browser UI
+|   |-- index.html
+|   |-- styles.css
+|   |-- app.js
+|   `-- libraryOrder.js
+|-- src/
+|   |-- routes/             # Express API routes
+|   |-- services/           # yt-dlp, Whisper, summaries, history, files
+|   |-- utils/              # validation, filenames, timestamps, logging
+|   |-- config.js
+|   `-- server.js
+|-- tests/                  # Node test runner tests
+|-- screenshots/            # Current application screenshots
+|-- CHANNELS/               # Generated collection folders
+|-- DATA/                   # History and summary configuration
+|-- .env.example
+|-- package.json
+|-- start-server.ps1
+`-- stop-server.ps1
 ```
+
+`CHANNELS/`, `DATA/`, and their required subfolders are created automatically at startup.
 
 ## Prerequisites
 
-- Node.js 18 or newer
-- `yt-dlp` installed and available from the command line
-- Whisper CLI installed and available from the command line
-- LM Studio installed with its local server running
+- Node.js 22 or newer
+- Python available as `python` on Windows
+- `yt-dlp` with its default dependencies/EJS challenge support
+- FFmpeg available to `yt-dlp` for MP3 extraction
+- Whisper CLI and its dependencies
+- At least one summarization provider: an OpenAI API-compatible LLM service, a ChatGPT-authenticated Codex CLI, or a Claude-authenticated Claude CLI
 
-Whisper and its Python/runtime dependencies are intentionally treated as workstation prerequisites. They are not installed by this Node project.
+Whisper, FFmpeg, Python, and their related dependencies are workstation prerequisites. They are not installed by this Node project.
 
-Verify external tools:
+Verify the required commands:
 
 ```powershell
-yt-dlp --version
+node --version
+python -m yt_dlp --version
 whisper --help
+ffmpeg -version
 ```
 
 ## Windows Setup
 
-Install Node.js from <https://nodejs.org/>.
+1. Install Node.js 22 or newer from <https://nodejs.org/>.
+2. Install Python if it is not already available.
+3. Install or update `yt-dlp` with its default dependencies:
 
-Install `yt-dlp`:
+   ```powershell
+   python -m pip install -U "yt-dlp[default]"
+   ```
 
-```powershell
-winget install yt-dlp.yt-dlp
-```
+   VidSift deliberately runs `python -m yt_dlp` on Windows to avoid intermittent permission and command-shim problems.
 
-Or install with Python:
+4. Install FFmpeg and ensure `ffmpeg` is available on `PATH`.
+5. Install Whisper CLI and verify it with `whisper --help`.
+6. Install Node dependencies:
 
-```powershell
-pip install -U yt-dlp
-```
+   ```powershell
+   npm install
+   ```
 
-Install Node dependencies:
+7. Copy the optional environment template:
 
-```powershell
-npm install
-```
+   ```powershell
+   Copy-Item .env.example .env
+   ```
 
-Create a local environment file if you want to override defaults:
+8. Configure at least one summarization provider:
 
-```powershell
-Copy-Item .env.example .env
-```
+   - Start an OpenAI API-compatible LLM service and make a chat model available; or
+   - Sign in to Codex with `codex login`; or
+   - Sign in to Claude with `claude auth login`.
 
-Start LM Studio's local server, then run the app:
+9. Start VidSift:
 
-```powershell
-npm start
-```
+   ```powershell
+   npm start
+   ```
 
-Open:
-
-```text
-http://127.0.0.1:3000
-```
+10. Open <http://127.0.0.1:3000>.
 
 PowerShell helpers are also included:
 
@@ -190,15 +229,15 @@ PowerShell helpers are also included:
 .\stop-server.ps1
 ```
 
-## macOS/Linux Notes
+## macOS And Linux
 
-Install Node.js using your package manager or <https://nodejs.org/>.
-
-Install `yt-dlp` using your package manager, Homebrew, or Python:
+Install Node.js 22 or newer, Python, FFmpeg, and Whisper using the appropriate package manager. Install `yt-dlp` with:
 
 ```bash
-python3 -m pip install -U yt-dlp
+python3 -m pip install -U "yt-dlp[default]"
 ```
+
+On non-Windows systems VidSift first tries the `yt-dlp` executable and falls back to the Python module when the executable is unavailable.
 
 Then run:
 
@@ -209,56 +248,66 @@ npm start
 
 ## Environment Configuration
 
-`.env.example`:
+The defaults in `.env.example` are:
 
 ```text
 PORT=3000
 HOST=127.0.0.1
-LM_STUDIO_BASE_URL=http://localhost:1234/v1
-LM_STUDIO_API_KEY=
-LM_STUDIO_MODEL=local-model
+LLM_BASE_URL=http://127.0.0.1:1234/v1
+LLM_API_KEY=
+LLM_MODEL=model-name
+LLM_TIMEOUT_MS=0
 WHISPER_MODEL=turbo
-LOG_LEVEL=ERROR
+LOG_LEVEL=DEBUG
 ```
 
-Notes:
-
-- `HOST` defaults to `127.0.0.1` because this is a local utility.
-- `LM_STUDIO_BASE_URL` points to LM Studio's OpenAI-compatible API.
-- `LM_STUDIO_API_KEY` is optional for local LM Studio setups.
-- `LM_STUDIO_MODEL` should match a model exposed by LM Studio.
+- `HOST` defaults to the loopback interface. Do not expose the app publicly without adding appropriate security controls.
+- `LLM_BASE_URL` is the provider's OpenAI-compatible `/v1` base URL.
+- `LLM_API_KEY` can be empty for local providers that do not require authentication.
+- `LLM_MODEL` must match an available chat model.
+- `LLM_TIMEOUT_MS` controls the response-header and response-body inactivity timeout for chat-completion requests. It defaults to `0`, which disables those timeouts so long-running local inference can finish. Set a positive number of milliseconds to enforce a limit.
 - `WHISPER_MODEL` defaults to `turbo`.
-- `LOG_LEVEL` supports `DEBUG`, `INFO`, `WARN`, and `ERROR`. The default is `ERROR` to keep local logs quiet unless failures occur.
+- `LOG_LEVEL` accepts `DEBUG`, `INFO`, `WARN`, or `ERROR`.
 
-Logs are written to `log.txt`. When the file reaches 5 MB, it rotates to `log.1.txt`.
+The configuration screen can override the LLM provider, URL, API key, OpenAI-account model and reasoning settings, prompt, rules, and output sections stored in the environment defaults. Anthropic model and effort remain controlled by the Claude CLI.
 
-## LM Studio Workflow
+## Account-Backed OAuth Providers
 
-In LM Studio:
+The configuration page offers three provider radio buttons:
 
-1. Download a chat model.
-2. Start the local server.
-3. Confirm the API URL, normally `http://localhost:1234/v1`.
-4. Use the app's configuration page to load available models and save the selected model.
+- **OpenAI-compatible / Local** uses the existing HTTP chat-completions request. Configure its URL, optional API key, and model in VidSift.
+- **OpenAI Account** invokes the installed Codex CLI. Run `codex login`, complete the ChatGPT browser OAuth flow, and use `codex login status` to verify the authentication method. VidSift passes the configured model and reasoning effort to an ephemeral, read-only `codex exec` run.
+- **Anthropic Account** invokes the installed Claude CLI. Run `claude auth login`, complete the Claude browser OAuth flow, and use `claude auth status` to verify the session. VidSift runs Claude with tools disabled and session persistence off; the model and effort come from the Claude CLI's own active configuration and are not overridden by VidSift.
 
-When a new model is saved, the app attempts to unload the previous LM Studio model and then load the newly selected one.
+VidSift never reads or stores OAuth tokens. The official CLIs own browser login, credential storage, refresh, and request authentication. API-key environment variables are removed from account-provider child processes so selecting an OAuth provider cannot silently fall back to API-key billing. The configuration page's **Check Connection** button reports whether the selected CLI currently has the required account OAuth session.
 
-The summary request uses:
+Account-backed modes are intended only for this private workstation utility and the signed-in user's own account. Do not expose them as a public service or use them to accept requests on behalf of other users. OpenAI model availability and reasoning levels depend on the account, plan, model, and installed CLI version; Anthropic model and effort are determined by the Claude CLI configuration.
+
+Logs are written to `log.txt`. At 5 MB, the current log rotates to `log.1.txt`.
+
+## Output And Data Storage
+
+Generated content is stored by Library folder:
 
 ```text
-POST /chat/completions
+CHANNELS/
+|-- Individual Videos/
+|   |-- MP3/
+|   |-- TRANSCRIPTION/
+|   `-- SUMMARY/
+|-- channel-name/
+|   |-- MP3/
+|   |-- TRANSCRIPTION/
+|   `-- SUMMARY/
+`-- playlist-playlist-name-id/
+    |-- MP3/
+    |-- TRANSCRIPTION/
+    `-- SUMMARY/
 ```
 
-## Output Files
+Playlist folder identifiers include playlist information so a playlist remains separate from a channel with the same display name.
 
-These folders are created automatically at startup:
-
-- `MP3/`
-- `TRANSCRIPTION/`
-- `SUMMARY/`
-- `DATA/`
-
-One timestamp is generated per workflow run and reused across related files:
+Generated filenames use a 24-hour workflow timestamp and a sanitized, lowercase, kebab-case title:
 
 ```text
 YYYYMMDDHHMMSS-sanitized-video-title.ext
@@ -267,75 +316,82 @@ YYYYMMDDHHMMSS-sanitized-video-title.ext
 Example:
 
 ```text
-20260518143122-how-to-build-a-nodejs-app.mp3
-20260518143122-how-to-build-a-nodejs-app.txt
-20260518143122-how-to-build-a-nodejs-app-summary.txt
+CHANNELS/Individual Videos/MP3/20260518143122-how-to-build-a-nodejs-app.mp3
+CHANNELS/Individual Videos/TRANSCRIPTION/20260518143122-how-to-build-a-nodejs-app.txt
+CHANNELS/Individual Videos/SUMMARY/20260518143122-how-to-build-a-nodejs-app-summary.txt
 ```
 
-Titles are converted to lowercase kebab-case, filesystem-unsafe characters are removed, and names are shortened to reduce path-length issues.
+The same workflow timestamp is reused for an MP3, its transcript, and its summary. A collection run also reuses its job timestamp while processing that collection.
 
-## Example Summary Output
+Persistent application data is stored in:
 
-Summaries are saved as `.txt` files but formatted as GitHub Flavored Markdown:
+- `DATA/history.json` for history, favorites, workflow states, collection metadata, and generated-file references
+- `DATA/summary-config.json` for LLM and summary configuration
+- `DATA/output-templates.json` for reusable output prompt, rule, and section templates
 
-```markdown
-## Summary
-
-The video explains how to structure a local Node.js automation workflow for processing YouTube content. It focuses on separating command execution, transcription, summarization, and file storage into maintainable service modules.
-
-## Key Takeaways
-
-- The workflow keeps generated files in project-local folders for easy review.
-- External CLI calls are built as argument arrays to reduce shell injection risk.
-- The summarization prompt is configurable so output structure can evolve without code changes.
-
-## Overall Usefulness
-
-- Usefulness: High for local research and documentation workflows.
-- Technical Depth: Moderate.
-- Actionability: Directly applicable to local video note-taking.
-- Recommended For: Developers who want private, workstation-based summarization.
-```
+Deleting a Library video removes its generated files and history record. Deleting a channel or playlist folder removes all generated files and history records belonging to that collection. A deleted collection video can be discovered and processed again during a later refresh.
 
 ## API Overview
 
-Start processing:
+Start an individual, channel, or playlist job:
 
 ```http
 POST /api/process
 Content-Type: application/json
-```
 
-```json
 {
-  "url": "https://www.youtube.com/watch?v=..."
+  "url": "https://www.youtube.com/playlist?list=PLresearch"
 }
 ```
 
-Useful local endpoints:
+The import dialog also offers an unchecked **Transcription only** option. When
+selected, the request includes `"transcriptionOnly": true`; VidSift downloads
+and transcribes each video but does not call the LLM or create a summary file.
+Refreshing a channel or playlist opens the same confirmation dialog with its
+saved URL. The refresh starts only after submitting the dialog with Enter or
+the **Refresh Collection** button. Collection refreshes support both
+**Transcription only** and **Summary only** options. Summary-only refresh reads
+each saved transcription in the collection and regenerates its summary without
+downloading media or running Whisper; videos without a saved transcription are
+skipped. The two options are mutually exclusive.
+
+Available endpoints:
 
 ```text
 GET    /api/health
+POST   /api/process
+GET    /api/jobs/active
 GET    /api/jobs/:id
+POST   /api/jobs/:id/stop
 GET    /api/history
 GET    /api/history/:id
+DELETE /api/history/:id
 PATCH  /api/history/:id/favorite
 PATCH  /api/history/:id/transcription
 POST   /api/history/:id/refresh-summary
 POST   /api/history/:id/refresh-transcription
-DELETE /api/history/:id
-GET    /api/files/:kind/:filename
+POST   /api/collections/:channelKey/refresh
+DELETE /api/collections/:channelKey
+GET    /api/files/:kind/:filePath
 GET    /api/config
 PUT    /api/config
-POST   /api/config/models
 POST   /api/config/reset
+POST   /api/config/models
+GET    /api/config/auth-status/:provider
+GET    /api/config/account-models/:provider
+GET    /api/output-templates
+POST   /api/output-templates
+PUT    /api/output-templates/:id
+DELETE /api/output-templates/:id
 ```
+
+The older `/api/channels/:channelKey` refresh and delete routes remain as compatibility aliases.
 
 ## Tests
 
-Automated tests avoid real YouTube downloads, Whisper execution, and LM Studio calls. External integrations are covered through argument construction and mocked fetch/runner behavior.
+Automated tests do not perform live YouTube downloads, Whisper runs, or LLM calls. External processes and network integrations are tested through command construction, injected runners, focused service behavior, and mocked requests.
 
-Run:
+Run the full suite:
 
 ```powershell
 npm test
@@ -343,61 +399,83 @@ npm test
 
 Coverage includes:
 
-- Timestamp formatting
-- Filename sanitization
-- YouTube URL validation
-- yt-dlp and Whisper command argument construction
-- Workflow error mapping
-- Summary prompt formatting and markdown repair
+- Timestamp and filename generation
+- YouTube video, channel, and playlist URL classification
+- Collection identity and playlist metadata
+- `yt-dlp` and Whisper command construction
+- Transient `yt-dlp` retry classification and behavior
+- Workflow error messages
+- History identity across collections
+- Folder pinning and Library item ordering
+- Summary prompt construction, formatting, and Markdown repair
 - Summary configuration validation
-- LM Studio model load/unload request construction
-- Logging level behavior
+- Output-template creation, validation, updates, and deletion
+- OAuth CLI argument construction, authentication parsing, and provider behavior
+- Atomic history writes and collection history behavior
+- Logging levels
 
-## CI
-
-The repository includes a GitHub Actions workflow at `.github/workflows/node-ci.yml` that installs dependencies and runs `npm test` on pull requests and pushes to `main`.
-
-The CI intentionally does not run live YouTube downloads, Whisper transcription, or LM Studio summarization because those require local workstation tools and models.
+The GitHub Actions workflow in `.github/workflows/node-ci.yml` installs dependencies and runs the same test suite without live external processing.
 
 ## Troubleshooting
 
-`yt-dlp failed`
+### `yt-dlp` fails after several successful videos
 
-- Run `yt-dlp --version`.
-- Update `yt-dlp`.
-- Confirm the URL is reachable and is not playlist-only.
+This usually indicates a transient YouTube media URL, HTTP, rate-limit, DNS, or connection failure rather than a missing installation.
 
-`Whisper CLI failed`
+1. Check the detailed message in the application and `log.txt`.
+2. Update `yt-dlp` and its default/EJS dependencies:
 
-- Run `whisper --help`.
-- Confirm the selected model is available.
-- Try a smaller model by setting `WHISPER_MODEL=base` or `WHISPER_MODEL=tiny`.
+   ```powershell
+   python -m pip install -U "yt-dlp[default]"
+   ```
 
-`LM Studio summarization failed`
+3. Confirm Node.js 22 or newer with `node --version`; VidSift supplies Node as the `yt-dlp` JavaScript runtime.
+4. Refresh the collection to retry videos left in `ERROR` state.
 
-- Start LM Studio's local server.
-- Confirm `LM_STUDIO_BASE_URL`.
-- Confirm the configured model is available.
-- Use the config screen to reload models and save the active model.
+VidSift automatically retries transient downloads up to three total attempts with delays between attempts. A failed collection item does not prevent later videos from processing.
 
-`spawn EPERM` on Windows
+### `HTTP Error 403: Forbidden`
 
-- Restart the app from a normal PowerShell terminal.
-- Confirm antivirus or policy controls are not blocking local CLI execution.
+YouTube denied a media request; this does not mean `yt-dlp` is missing. VidSift reruns the full extraction during retries to obtain a fresh media URL. If all attempts fail, update `yt-dlp`, wait if YouTube is rate-limiting requests, and refresh the collection later.
 
-Need more detail:
+### `yt-dlp` cannot be launched
 
-- Check `log.txt`.
-- Temporarily set `LOG_LEVEL=DEBUG` while diagnosing local setup issues.
+- On Windows, verify `python -m yt_dlp --version` from the same PowerShell environment used to start VidSift.
+- Confirm Python is available as `python`.
+- Start the server from a normal PowerShell window if a restricted process or `.cmd` shim causes `EPERM`.
 
-## Scope And Limitations
+### Whisper fails
 
-This is a local portfolio/demo project, not a production web service.
+- Run `whisper --help` from the same terminal.
+- Confirm FFmpeg is available.
+- Confirm the configured model is installed or can be loaded.
+- Try a smaller model such as `base` or `tiny` through `WHISPER_MODEL` if resources are limited.
 
-- It is not designed for public hosting.
-- It does not implement user accounts, authorization, quotas, or distributed workers.
-- It depends on locally installed tools and models.
-- It does not run live external downloads in automated tests.
-- It prioritizes clear local workflow automation over cloud deployment.
+### LLM summarization fails
 
-Those constraints are intentional and keep the project focused on practical local AI tooling.
+- For OpenAI-compatible/local mode, confirm the provider is running, reachable at the configured base URL, and exposes the selected chat-completions model.
+- For OpenAI account mode, run `codex login status`. If needed, run `codex login` and complete ChatGPT OAuth again.
+- For Anthropic account mode, run `claude auth status`. If needed, run `claude auth login` and complete Claude OAuth again.
+- For OpenAI account mode, confirm the account has access to the selected model and reasoning level. For Anthropic account mode, confirm the model and effort configured in Claude CLI are available to the account.
+- Use **Check Connection** on the configuration page after changing CLI authentication.
+- Leave `LLM_TIMEOUT_MS=0` for models that can take longer than five minutes to return a non-streaming response.
+
+### Library ordering does not change
+
+- Clear active search and favorites-only filters before dragging.
+- Individual Videos, pinned folders, and starred videos are intentionally locked.
+- Folder and item order is saved in browser local storage, so a different browser profile has independent layout preferences.
+
+### More diagnostics
+
+- Review `log.txt` for captured command errors and workflow context.
+- Set `LOG_LEVEL=DEBUG` for detailed diagnostics.
+
+## Security And Scope
+
+- VidSift validates submitted URLs as YouTube URLs.
+- External commands use argument arrays rather than raw user-built shell strings.
+- Generated-file routes validate paths and restrict access to project output locations.
+- The server binds to `127.0.0.1` by default.
+- There are no user accounts, authorization controls, quotas, or distributed workers.
+- Do not expose this application publicly without adding authentication, authorization, request limits, and deployment hardening.
